@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Square update</title>
+<style>
+  :root { --green: #000000; --gold: #B9A2F0; --bone: #FAF9FF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--green); color: var(--bone);
+         font: 18px/1.5 Georgia, "Times New Roman", serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 40px 22px 60px; }
+  h1 { color: var(--gold); font-size: 34px; margin: 0 0 6px; letter-spacing: .5px; }
+  .sub { margin: 0 0 30px; opacity: .85; }
+  .step { border-top: 2px solid rgba(185,162,240,.35); padding: 20px 0; }
+  .step h2 { font-size: 20px; margin: 0 0 8px; color: var(--gold); }
+  .step.off { opacity: .4; pointer-events: none; }
+  textarea { width: 100%; font: 17px/1.4 Georgia, serif; padding: 10px 12px; border-radius: 8px;
+         border: 2px solid var(--gold); background: var(--bone); color: #111; resize: vertical; }
+  input[type=password] { width: 100%; font: inherit; padding: 10px 12px; border-radius: 8px;
+         border: 2px solid var(--gold); background: var(--bone); color: #111; }
+  label.small { font-size: 15px; display: block; margin-top: 8px; }
+  button { font: bold 19px Georgia, serif; background: var(--gold); color: var(--green);
+         border: 0; border-radius: 10px; padding: 12px 26px; margin-top: 12px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .bar { height: 18px; background: rgba(244,239,228,.2); border-radius: 9px; overflow: hidden; margin-top: 14px; }
+  .bar div { height: 100%; width: 0; background: var(--gold); transition: width .2s; }
+  #msg { margin-top: 12px; min-height: 1.5em; }
+  .err { color: #ffb3a6; }
+  .ok { color: var(--gold); font-weight: bold; }
+  details { margin-top: 30px; font-size: 14px; opacity: .8; }
+  pre { white-space: pre-wrap; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Square update</h1>
+  <p class="sub">Installs the newest firmware on your Square over a USB cable. Your settings,
+     Wi-Fi and place stay as they are.</p>
+
+  <section class="step" id="s1">
+    <h2>1. Passphrase</h2>
+    <input type="password" id="pass" autocomplete="current-password" placeholder="Passphrase">
+    <label class="small"><input type="checkbox" id="remember"> Remember it on this computer</label>
+    <button id="unlock">Unlock</button>
+    <div id="ver"></div>
+  </section>
+
+  <section class="step off" id="s2">
+    <h2>2. Plug in the Square</h2>
+    <p>Connect the Square to this computer with its USB cable. Click the button, choose
+       <b>USB Serial Device</b> (or the one marked “USB JTAG/serial”) and click Connect.</p>
+    <button id="install">Connect and install</button>
+    <div class="bar"><div id="bar"></div></div>
+  </section>
+
+  <section class="step" id="s3">
+    <h2>Something wrong with the Square?</h2>
+    <p>Say what happened, plug in the Square and click Send report. The report goes to Aaron
+       with the Square's recent logs. It does not change anything on the Square.</p>
+    <textarea id="desc" rows="5" placeholder="What happened? What were you doing when it went wrong?"></textarea>
+    <button id="logs">Send report</button>
+  </section>
+
+  <div id="msg"></div>
+
+  <details><summary>Details</summary><pre id="log"></pre></details>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const log = s => { $("log").textContent += s + "\n"; };
+const say = (s, cls) => { $("msg").className = cls || ""; $("msg").textContent = s; };
+
+/* ---------- unlocking the release ---------- */
+let release = null;   // { meta, parts: [{name, offset, data: Uint8Array, md5}] }
+
+async function unlock(pass) {
+  const r = await fetch("firmware.s3fw", { cache: "no-store" });
+  if (!r.ok) throw new Error("Could not download the update (" + r.status + ").");
+  const b = new Uint8Array(await r.arrayBuffer());
+  if (new TextDecoder().decode(b.slice(0, 5)) !== "S3FW1") throw new Error("The update file is damaged.");
+  const salt = b.slice(5, 21), iv = b.slice(21, 33);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
+                                            base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let inner;
+  try { inner = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, b.slice(33))); }
+  catch (e) { throw new Error("That passphrase is not right."); }
+  const jl = new DataView(inner.buffer).getUint32(0, true);
+  const meta = JSON.parse(new TextDecoder().decode(inner.slice(4, 4 + jl)));
+  let at = 4 + jl;
+  const parts = meta.parts.map(p => { const d = inner.slice(at, at + p.size); at += p.size; return { ...p, data: d }; });
+  for (const p of parts) if (md5hex(p.data) !== p.md5) throw new Error("The update file is damaged.");
+  return { meta, parts };
+}
+
+$("unlock").onclick = async () => {
+  $("unlock").disabled = true; say("Unlocking…");
+  try {
+    const pass = $("pass").value;
+    release = await unlock(pass);
+    if ($("remember").checked) localStorage.setItem("s3fw-pass-square", pass); else localStorage.removeItem("s3fw-pass-square");
+    $("ver").textContent = "Version " + release.meta.version + ", built " + release.meta.built + ".";
+    $("s2").classList.remove("off");
+    say(navigator.serial ? "Ready. Plug in the Square." :
+        "This browser can't reach USB devices. Open this page in Chrome or Edge on a computer.", navigator.serial ? "" : "err");
+    log("release " + JSON.stringify({ ...release.meta }));
+  } catch (e) { say(e.message, "err"); }
+  $("unlock").disabled = false;
+};
+
+/* ---------- talking to the chip's ROM loader (ESP32-S3) over Web Serial ----------
+ * The Square's USB port is the chip's built-in USB-Serial-JTAG. Its DTR/RTS lines reset the
+ * chip into the ROM download mode; the ROM then takes SLIP-framed commands. Only what this
+ * page needs: sync, chip check, MAC read, flash setup, compressed write, MD5 check, reset. */
+const OP = { SYNC: 0x08, WRITE_REG: 0x09, READ_REG: 0x0A, SPI_SET_PARAMS: 0x0B, SPI_ATTACH: 0x0D,
+             DEFL_BEGIN: 0x10, DEFL_DATA: 0x11, DEFL_END: 0x12, MD5: 0x13 };
+const BLOCK = 0x400;   // ROM write block
+
+class Rom {
+  constructor(port) { this.port = port; this.buf = []; this.frames = []; this.inFrame = false; this.esc = false; }
+
+  async open() {
+    await this.port.open({ baudRate: 115200 });
+    this.reader = this.port.readable.getReader();
+    this.writer = this.port.writable.getWriter();
+    this.pump();
+  }
+  async pump() {
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        for (const c of value) this.feed(c);
+      }
+    } catch (e) { /* port closed */ }
+  }
+  feed(c) {                     // SLIP decoder
+    if (c === 0xC0) {
+      if (this.inFrame && this.buf.length) this.frames.push(new Uint8Array(this.buf));
+      this.buf = []; this.inFrame = true; this.esc = false; return;
+    }
+    if (!this.inFrame) return;
+    if (this.esc) { this.buf.push(c === 0xDC ? 0xC0 : c === 0xDD ? 0xDB : c); this.esc = false; }
+    else if (c === 0xDB) this.esc = true;
+    else this.buf.push(c);
+  }
+  // One line at a time, so the order is ours and not the browser's. Windows' usbser driver
+  // sends an RTS change only with the next DTR write, so every RTS change rewrites DTR
+  // (esptool does the same).
+  async dtr(v) { this.d = v; await this.port.setSignals({ dataTerminalReady: v }); }
+  async rts(v) { await this.port.setSignals({ requestToSend: v }); await this.port.setSignals({ dataTerminalReady: !!this.d }); }
+
+  async resetToLoader() {       // esptool's USB-JTAG sequence
+    await this.rts(false); await this.dtr(false); await sleep(100);   // idle
+    await this.dtr(true); await this.rts(false); await sleep(100);    // ask for download mode
+    await this.rts(true); await this.dtr(false); await this.rts(true); await sleep(100);   // reset, through (1,1) not (0,0)
+    await this.dtr(false); await this.rts(false); await sleep(300);   // out of reset, into the ROM loader
+  }
+  async hardReset() {
+    // The ROM leaves "force download boot" set after a USB-JTAG entry; clear it first or the
+    // Square restarts straight back into the loader (esptool does the same).
+    try { await this.cmd(OP.WRITE_REG, u32s(0x6000812C, 0, 0x1, 0), 0, 1000); } catch (e) { log("clear force-download: " + e.message); }
+    await this.dtr(false); await this.rts(true); await sleep(200); await this.rts(false); await sleep(200);
+  }
+
+  async send(op, data, chk = 0) {
+    const h = new Uint8Array(8 + data.length), v = new DataView(h.buffer);
+    h[0] = 0; h[1] = op; v.setUint16(2, data.length, true); v.setUint32(4, chk, true); h.set(data, 8);
+    const out = [0xC0];
+    for (const c of h) { if (c === 0xC0) out.push(0xDB, 0xDC); else if (c === 0xDB) out.push(0xDB, 0xDD); else out.push(c); }
+    out.push(0xC0);
+    await this.writer.write(new Uint8Array(out));
+  }
+  async reply(op, ms) {
+    const end = Date.now() + ms;
+    for (;;) {
+      while (this.frames.length) {
+        const f = this.frames.shift();
+        if (f.length < 8 || f[0] !== 1 || f[1] !== op) continue;
+        const v = new DataView(f.buffer), len = v.getUint16(2, true);
+        const data = f.slice(8, 8 + len);
+        if (data.length >= 4 && data[data.length - 4] !== 0)
+          throw new Error("ROM error " + data[data.length - 3] + " on command " + op);
+        return { val: v.getUint32(4, true), data };
+      }
+      if (Date.now() > end) throw new Error("No answer from the Square (command " + op + ").");
+      await sleep(5);
+    }
+  }
+  async cmd(op, data = new Uint8Array(0), chk = 0, ms = 3000) { await this.send(op, data, chk); return this.reply(op, ms); }
+
+  async sync() {
+    const d = new Uint8Array(36); d.set([0x07, 0x07, 0x12, 0x20]); d.fill(0x55, 4);
+    for (let i = 0; i < 10; i++) {
+      this.frames = [];
+      try { await this.cmd(OP.SYNC, d, 0, 300); await sleep(50); this.frames = []; return; } catch (e) { }
+    }
+    throw new Error("The Square did not enter update mode.");
+  }
+  async readReg(addr) { return (await this.cmd(OP.READ_REG, u32s(addr))).val >>> 0; }
+}
+
+function u32s(...a) { const b = new Uint8Array(4 * a.length), v = new DataView(b.buffer); a.forEach((x, i) => v.setUint32(4 * i, x >>> 0, true)); return b; }
+
+async function deflate(data) {
+  const s = new Blob([data]).stream().pipeThrough(new CompressionStream("deflate"));   // zlib format, as the ROM expects
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+async function writePart(rom, p, progress) {
+  const z = await deflate(p.data);
+  const blocks = Math.ceil(z.length / BLOCK);
+  const eraseSize = Math.ceil(p.data.length / BLOCK) * BLOCK;
+  log(p.name + ": " + p.data.length + " bytes, " + z.length + " compressed, at 0x" + p.offset.toString(16));
+  await rom.cmd(OP.DEFL_BEGIN, u32s(eraseSize, blocks, BLOCK, p.offset, 0), 0, 120000);   // the ROM erases here
+  for (let i = 0; i < blocks; i++) {
+    const chunk = z.slice(i * BLOCK, (i + 1) * BLOCK);
+    let chk = 0xEF; for (const c of chunk) chk ^= c;
+    const pkt = new Uint8Array(16 + chunk.length); pkt.set(u32s(chunk.length, i, 0, 0)); pkt.set(chunk, 16);
+    await rom.cmd(OP.DEFL_DATA, pkt, chk, 10000);
+    progress((i + 1) / blocks);
+  }
+  const r = await rom.cmd(OP.MD5, u32s(p.offset, p.data.length, 0, 0), 0, 60000);
+  const got = r.data.length >= 32 + 2 ? new TextDecoder().decode(r.data.slice(0, 32)).toLowerCase()
+                                      : [...r.data.slice(0, 16)].map(x => x.toString(16).padStart(2, "0")).join("");
+  if (got !== p.md5) throw new Error("Check failed after writing " + p.name + ". Nothing was switched on; try again.");
+  log(p.name + ": written and checked");
+}
+
+$("install").onclick = async () => {
+  if (!release) return;
+  let port, rom;
+  try {
+    port = await pickPort();
+  } catch (e) { log(String(e)); say(navigator.serial ? "No Square chosen." : "Open this page in Chrome or Edge on a computer.", "err"); return; }
+  $("install").disabled = true; $("unlock").disabled = true;
+  try {
+    rom = new Rom(port);
+    await rom.open();
+    say("Putting the Square in update mode…");
+    await rom.resetToLoader();
+    await rom.sync();
+    const magic = await rom.readReg(0x40001000);
+    if (magic !== 9) throw new Error("That device is not the Square (chip " + magic + ").");
+    const m0 = await rom.readReg(0x60007044), m1 = await rom.readReg(0x60007048);
+    const mac = [(m1 >> 8) & 255, m1 & 255, (m0 >>> 24) & 255, (m0 >> 16) & 255, (m0 >> 8) & 255, m0 & 255]
+                .map(x => x.toString(16).padStart(2, "0").toUpperCase()).join(":");
+    log("Square " + mac);
+    if (release.meta.macs.length && !release.meta.macs.includes(mac)) {
+      await rom.hardReset();
+      throw new Error("This update is for a different Square (this one is " + mac + "). Nothing was changed.");
+    }
+    await rom.cmd(OP.SPI_ATTACH, new Uint8Array(8));
+    await rom.cmd(OP.SPI_SET_PARAMS, u32s(0, 16 * 1024 * 1024, 0x10000, 0x1000, 0x100, 0xFFFF));
+    // App first, otadata last: if anything stops midway the Square still boots what it had.
+    const order = [...release.parts].sort((a, b) => (a.name === "otadata") - (b.name === "otadata"));
+    const total = order.reduce((s, p) => s + p.data.length, 0);
+    let done = 0;
+    for (const p of order) {
+      say("Installing… do not unplug the Square.");
+      await writePart(rom, p, f => { $("bar").style.width = (100 * (done + f * p.data.length) / total).toFixed(1) + "%"; });
+      done += p.data.length;
+    }
+    say("Restarting the Square…");
+    await rom.hardReset();
+    say("Done. The Square is restarting with version " + release.meta.version + ". You can unplug it.", "ok");
+  } catch (e) {
+    log(String(e.stack || e));
+    say(e.message, "err");
+    try { await rom.hardReset(); } catch (e2) { }
+  }
+  try { rom.reader.cancel(); rom.reader.releaseLock(); rom.writer.releaseLock(); await port.close(); } catch (e) { }
+  $("install").disabled = false; $("unlock").disabled = false;
+};
+
+/* ---------- reading the logs from the running Square ----------
+ * The firmware's console (same USB port) answers "pk logs" with a block between #LOGS BEGIN
+ * and #LOGS END. The kept log is in RAM, so the Square must not be reset: RTS goes low before
+ * DTR, which never passes through the reset state (RTS high, DTR low). */
+const REPORT_URL = "https://Square-reports.ayarmel.workers.dev/report";   // the relay (relay/worker.js); empty = save the report as a file instead
+
+async function readLogs(port) {
+  await port.open({ baudRate: 115200 });
+  await port.setSignals({ requestToSend: false });      // RTS first: never RTS high with DTR low
+  await port.setSignals({ dataTerminalReady: false });  // (this write also carries the RTS change)
+  const reader = port.readable.getReader(), writer = port.writable.getWriter();
+  let text = "";
+  const dec = new TextDecoder();
+  const pump = (async () => {
+    try { for (;;) { const { value, done } = await reader.read(); if (done) break; text += dec.decode(value, { stream: true }); } }
+    catch (e) { }
+  })();
+  try {
+    await sleep(300);
+    text = "";
+    await writer.write(new TextEncoder().encode("\nlogs\n"));
+    const end = Date.now() + 8000;
+    while (!text.includes("#LOGS END") && Date.now() < end) await sleep(50);
+  } finally {
+    try { await reader.cancel(); } catch (e) { }
+    await pump;
+    reader.releaseLock(); writer.releaseLock();
+    await port.close();
+  }
+  const a = text.indexOf("#LOGS BEGIN"), b = text.indexOf("#LOGS END");
+  if (a < 0 || b < 0) throw new Error("The Square did not answer. Unplug it, plug it back in and try again.");
+  return text.slice(a + 12, b).replace(/\r/g, "").trim();
+}
+
+/* The Square Chrome already has permission for, if there is exactly one; otherwise Chrome's
+ * chooser. So after the first time she only clicks the button. */
+async function pickPort() {
+  const known = (await navigator.serial.getPorts()).filter(p => p.getInfo().usbVendorId === 0x303A);
+  if (known.length === 1) return known[0];
+  return navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] });
+}
+
+$("logs").onclick = async () => {
+  const text = $("desc").value.trim();
+  if (!navigator.serial) { say("Open this page in Chrome or Edge on a computer.", "err"); return; }
+  $("logs").disabled = true;
+  let logs = "", why = "";
+  try {
+    const port = await pickPort();
+    say("Reading the Square's logs…");
+    logs = await readLogs(port);
+    log(logs.split("\n").slice(0, 8).join("\n"));
+  } catch (e) {
+    why = e.name === "NotFoundError" ? "no Square chosen" : e.message;
+    log("logs: " + why);
+  }
+  if (!logs && !text) {
+    say("Plug in the Square, or describe what happened, then click Send report again.", "err");
+    $("logs").disabled = false;
+    return;
+  }
+  const report = { text, logs: logs || "(no logs: " + why + ")" };
+  const mac = (logs.match(/^watch (\S+)/m) || [])[1] || "";
+  try {
+    if (!REPORT_URL) throw new Error("no relay");
+    say("Sending…");
+    const r = await fetch(REPORT_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(report) });
+    if (!r.ok) throw new Error("relay answered " + r.status);
+    $("desc").value = "";
+    say("Sent. Thank you." + (logs ? " You can unplug the Square." : ""), "ok");
+  } catch (e) {
+    log("send: " + e.message);
+    const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const name = "square-report-" + (mac.replace(/:/g, "").slice(-4) || "nologs") + "-" + stamp + ".txt";
+    const u = URL.createObjectURL(new Blob(["What happened:\n" + (text || "(not described)") + "\n\n" + report.logs + "\n"], { type: "text/plain" }));
+    const l = document.createElement("a"); l.href = u; l.download = name; l.click();
+    say("Couldn't send it just now, so it was saved as " + name + " in Downloads. Please email that file to Aaron.", "err");
+  }
+  $("logs").disabled = false;
+};
+
+const saved = localStorage.getItem("s3fw-pass-square");
+if (saved) { $("pass").value = saved; $("remember").checked = true; }
+
+/* ---------- MD5 (WebCrypto has none; the ROM reports MD5) ---------- */
+function md5hex(bytes) {
+  const K = new Int32Array(64), S = [7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21];
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296);
+  const n = bytes.length, total = ((n + 8) >> 6) + 1 << 6;
+  const m = new Uint8Array(total); m.set(bytes); m[n] = 0x80;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(total - 8, (n * 8) >>> 0, true); dv.setUint32(total - 4, Math.floor(n / 0x20000000), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476;
+  const W = new Int32Array(16);
+  for (let off = 0; off < total; off += 64) {
+    for (let j = 0; j < 16; j++) W[j] = dv.getInt32(off + 4 * j, true);
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+      else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+      const s = S[(i >> 4) * 4 + (i & 3)];
+      const t = (A + F + K[i] + W[g]) | 0;
+      A = D; D = C; C = B; B = (B + ((t << s) | (t >>> (32 - s)))) | 0;
+    }
+    a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+  }
+  return [a0, b0, c0, d0].map(x => [0, 8, 16, 24].map(s => ((x >>> s) & 255).toString(16).padStart(2, "0")).join("")).join("");
+}
+</script>
+</body>
+</html>
