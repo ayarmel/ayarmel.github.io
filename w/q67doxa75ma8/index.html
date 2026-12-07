@@ -16,6 +16,8 @@
   .step { border-top: 2px solid rgba(255,182,18,.35); padding: 20px 0; }
   .step h2 { font-size: 20px; margin: 0 0 8px; color: var(--gold); }
   .step.off { opacity: .4; pointer-events: none; }
+  textarea { width: 100%; font: 17px/1.4 Georgia, serif; padding: 10px 12px; border-radius: 8px;
+         border: 2px solid var(--gold); background: var(--bone); color: #111; resize: vertical; }
   input[type=password] { width: 100%; font: inherit; padding: 10px 12px; border-radius: 8px;
          border: 2px solid var(--gold); background: var(--bone); color: #111; }
   label.small { font-size: 15px; display: block; margin-top: 8px; }
@@ -55,9 +57,10 @@
 
   <section class="step" id="s3">
     <h2>Something wrong with the watch?</h2>
-    <p>Plug it in, click the button and choose the watch. This sends its recent logs to
-       Aaron so he can see what happened. It does not change anything on the watch.</p>
-    <button id="logs">Upload logs</button>
+    <p>Say what happened, plug in the watch and click Send report. The report goes to Aaron
+       with the watch's recent logs. It does not change anything on the watch.</p>
+    <textarea id="desc" rows="5" placeholder="What happened? What were you doing when it went wrong?"></textarea>
+    <button id="logs">Send report</button>
   </section>
 
   <div id="msg"></div>
@@ -233,8 +236,8 @@ $("install").onclick = async () => {
   if (!release) return;
   let port, rom;
   try {
-    port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] });
-  } catch (e) { log(String(e)); say("No watch chosen.", "err"); return; }
+    port = await pickPort();
+  } catch (e) { log(String(e)); say(navigator.serial ? "No watch chosen." : "Open this page in Chrome or Edge on a computer.", "err"); return; }
   $("install").disabled = true; $("unlock").disabled = true;
   try {
     rom = new Rom(port);
@@ -279,7 +282,7 @@ $("install").onclick = async () => {
  * The firmware's console (same USB port) answers "pk logs" with a block between #LOGS BEGIN
  * and #LOGS END. The kept log is in RAM, so the watch must not be reset: RTS goes low before
  * DTR, which never passes through the reset state (RTS high, DTR low). */
-const REPORT_URL = "";   // the relay's address; empty = save the logs as a file instead
+const REPORT_URL = "https://watch-reports.ayarmel.workers.dev/report";   // the relay (relay/worker.js); empty = save the report as a file instead
 
 async function readLogs(port) {
   await port.open({ baudRate: 115200 });
@@ -309,28 +312,50 @@ async function readLogs(port) {
   return text.slice(a + 12, b).replace(/\r/g, "").trim();
 }
 
+/* The watch Chrome already has permission for, if there is exactly one; otherwise Chrome's
+ * chooser. So after the first time he only clicks the button. */
+async function pickPort() {
+  const known = (await navigator.serial.getPorts()).filter(p => p.getInfo().usbVendorId === 0x303A);
+  if (known.length === 1) return known[0];
+  return navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] });
+}
+
 $("logs").onclick = async () => {
-  let port;
-  try { port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] }); }
-  catch (e) { log(String(e)); say(navigator.serial ? "No watch chosen." : "Open this page in Chrome or Edge on a computer.", "err"); return; }
+  const text = $("desc").value.trim();
+  if (!navigator.serial) { say("Open this page in Chrome or Edge on a computer.", "err"); return; }
   $("logs").disabled = true;
+  let logs = "", why = "";
   try {
-    say("Reading the logs…");
-    const logs = await readLogs(port);
+    const port = await pickPort();
+    say("Reading the watch's logs…");
+    logs = await readLogs(port);
     log(logs.split("\n").slice(0, 8).join("\n"));
-    const mac = (logs.match(/^watch (\S+)/m) || [])[1] || "watch";
-    if (REPORT_URL) {
-      say("Sending…");
-      const r = await fetch(REPORT_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: logs });
-      if (!r.ok) throw new Error("Sending failed (" + r.status + "). Try again later.");
-      say("Sent. Thank you. You can unplug the watch.", "ok");
-    } else {
-      const name = "watch-logs-" + mac.replace(/:/g, "").slice(-4) + "-" + new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".txt";
-      const u = URL.createObjectURL(new Blob([logs], { type: "text/plain" }));
-      const l = document.createElement("a"); l.href = u; l.download = name; l.click();
-      say("Saved as " + name + " in Downloads. Please email that file to Aaron.", "ok");
-    }
-  } catch (e) { log(String(e.stack || e)); say(e.message, "err"); }
+  } catch (e) {
+    why = e.name === "NotFoundError" ? "no watch chosen" : e.message;
+    log("logs: " + why);
+  }
+  if (!logs && !text) {
+    say("Plug in the watch, or describe what happened, then click Send report again.", "err");
+    $("logs").disabled = false;
+    return;
+  }
+  const report = { text, logs: logs || "(no logs: " + why + ")" };
+  const mac = (logs.match(/^watch (\S+)/m) || [])[1] || "";
+  try {
+    if (!REPORT_URL) throw new Error("no relay");
+    say("Sending…");
+    const r = await fetch(REPORT_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(report) });
+    if (!r.ok) throw new Error("relay answered " + r.status);
+    $("desc").value = "";
+    say("Sent. Thank you." + (logs ? " You can unplug the watch." : ""), "ok");
+  } catch (e) {
+    log("send: " + e.message);
+    const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const name = "watch-report-" + (mac.replace(/:/g, "").slice(-4) || "nologs") + "-" + stamp + ".txt";
+    const u = URL.createObjectURL(new Blob(["What happened:\n" + (text || "(not described)") + "\n\n" + report.logs + "\n"], { type: "text/plain" }));
+    const l = document.createElement("a"); l.href = u; l.download = name; l.click();
+    say("Couldn't send it just now, so it was saved as " + name + " in Downloads. Please email that file to Aaron.", "err");
+  }
   $("logs").disabled = false;
 };
 
