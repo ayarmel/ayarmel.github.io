@@ -137,6 +137,10 @@
   .pub-title i { font-style: italic; font-weight: 400; color: var(--dim); }
   .pubs a:hover .pub-title { color: var(--accent); }
   .pub-venue { font-family: var(--sans); font-style: italic; font-size: 0.9rem; color: var(--dim); text-align: right; white-space: nowrap; }
+  .pub-links { display: block; margin-top: 0.35rem; font-size: 0.85rem; font-weight: 400; }
+  .pubs .pub-links a { display: inline; padding: 0; color: var(--accent); text-decoration: none; }
+  .pub-links a:hover { text-decoration: underline; }
+  .pubs-sub { margin-top: 2rem; }
   .media-group { margin-top: 3rem; }
   .media-group:first-of-type { margin-top: 0; }
 
@@ -186,7 +190,8 @@
     nav { background: rgba(13,13,13,0.95); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
     .spec li { flex-direction: column; gap: 0.3rem; }
     .spec .v { text-align: left; }
-    .pubs a, .pubs .pub-row { grid-template-columns: 3.4rem 1fr; }
+    .pubs a, .pubs .pub-row { grid-template-columns: 5.2rem minmax(0, 1fr); column-gap: 1rem; row-gap: 0.4rem; }
+    .pub-year { font-size: 0.8rem; }
     .pub-venue { grid-column: 2; text-align: left; white-space: normal; }
   }
 </style>
@@ -244,33 +249,85 @@
     </div>
   </div>
   <div>
-    <span class="side-label">Selected Publications</span>
+    <span class="side-label">Publications</span>
     <ul class="pubs">
       <li><div class="pub-row">
         <span class="pub-year">Forthcoming</span>
         <span class="pub-title">The Ethics of Customizable AI-Generated Pornography <i>(with Jonathan Lang)</i></span>
         <span class="pub-venue">The Journal of Ethics</span>
       </div></li>
-      <li><a href="https://doi.org/10.1111/edth.70102" target="_blank" rel="noopener">
+      <li><div class="pub-row">
+        <span class="pub-year">Forthcoming</span>
+        <span class="pub-title">Who Has the Standing to Critique Teachers for Not Holding Controversial Ethics Dialogues? <i>(with Ariel Sykes)</i></span>
+        <span class="pub-venue">Handbook of Ethics and Teaching</span>
+      </div></li>
+      <li><div class="pub-row">
+        <span class="pub-year">Forthcoming</span>
+        <span class="pub-title">Honesty First vs. Satire and Irony: Articulating a Middle Ground <i>(with Judith Carlisle)</i></span>
+        <span class="pub-venue">Disputatio</span>
+      </div></li>
+      <li><div class="pub-row">
+        <span class="pub-year">Forthcoming</span>
+        <span class="pub-title">Inflating the Decision Space: Why Students Resist Thought Experiments and What to Do About It</span>
+        <span class="pub-venue">Analytic Teaching &amp; Philosophical Praxis</span>
+      </div></li>
+      <li><div class="pub-row">
         <span class="pub-year">2026</span>
-        <span class="pub-title">Towards a Theory of Inquiry Dialogue Questions</span>
+        <span class="pub-title">Towards a Theory of Inquiry Dialogue Questions
+        <span class="pub-links"><a href="papers/yarmel-2026-inquiry-dialogue-questions.pdf" target="_blank" rel="noopener">Free PDF</a> · <a href="https://doi.org/10.1111/edth.70102" target="_blank" rel="noopener">Journal</a></span></span>
         <span class="pub-venue">Educational Theory</span>
-      </a></li>
-      <li><a href="https://doi.org/10.1007/s00146-026-03114-6" target="_blank" rel="noopener">
+      </div></li>
+      <li><div class="pub-row">
         <span class="pub-year">2026</span>
-        <span class="pub-title">Using AI to Reduce Distortive Factors in Inquiry Dialogues</span>
+        <span class="pub-title">Using AI to Reduce Distortive Factors in Inquiry Dialogues
+        <span class="pub-links"><a href="papers/yarmel-2026-ai-distortive-factors.pdf" target="_blank" rel="noopener">Free PDF</a> · <a href="https://doi.org/10.1007/s00146-026-03114-6" target="_blank" rel="noopener">Journal</a></span></span>
         <span class="pub-venue">AI &amp; Society</span>
-      </a></li>
-      <li><a href="https://doi.org/10.1093/jopedu/qhaf059" target="_blank" rel="noopener">
+      </div></li>
+      <li><div class="pub-row">
         <span class="pub-year">2025</span>
-        <span class="pub-title">Noise Reduction in the Community of Philosophical Inquiry <i>(with Maughn Rollins Gregory)</i></span>
+        <span class="pub-title">Noise Reduction in the Community of Philosophical Inquiry <i>(with Maughn Rollins Gregory)</i>
+        <span class="pub-links"><a href="https://doi.org/10.1093/jopedu/qhaf059" target="_blank" rel="noopener">Publisher</a></span></span>
         <span class="pub-venue">J. Philosophy of Education</span>
-      </a></li>
-      <li><a href="https://doi.org/10.5840/soctheorpract2021420128" target="_blank" rel="noopener">
+      </div></li>
+      <li><div class="pub-row">
+        <span class="pub-year">2024</span>
+        <span class="pub-title">Social Roles and Meaningful Lives
+        <span class="pub-links"><a href="https://eric.ed.gov/?id=EJ1459155" target="_blank" rel="noopener">Free at ERIC</a></span></span>
+        <span class="pub-venue">Analytic Teaching &amp; Philosophical Praxis</span>
+      </div></li>
+      <li><div class="pub-row">
         <span class="pub-year">2021</span>
-        <span class="pub-title">On Choosing Where to Stand: Selecting a Social Movement Approach</span>
+        <span class="pub-title">On Choosing Where to Stand: Selecting a Social Movement Approach
+        <span class="pub-links"><a href="https://doi.org/10.5840/soctheorpract2021420128" target="_blank" rel="noopener">Publisher</a></span></span>
         <span class="pub-venue">Social Theory &amp; Practice</span>
-      </a></li>
+      </div></li>
+      <li><div class="pub-row">
+        <span class="pub-year">2018</span>
+        <span class="pub-title">Between Crisis-Philia and Crisis-Phobia: Reflections on the Community of Inquiry
+        <span class="pub-links"><a href="https://journal.viterbo.edu/index.php/atpp/article/view/1162" target="_blank" rel="noopener">Free at journal</a></span></span>
+        <span class="pub-venue">Analytic Teaching &amp; Philosophical Praxis</span>
+      </div></li>
+    </ul>
+    <span class="side-label pubs-sub">Book Reviews</span>
+    <ul class="pubs">
+      <li><div class="pub-row">
+        <span class="pub-year">2024</span>
+        <span class="pub-title">Review of <i>Why Teach Philosophy in Schools?</i> by Jane Gatley
+        <span class="pub-links"><a href="https://doi.org/10.1177/14778785241229577" target="_blank" rel="noopener">Publisher</a></span></span>
+        <span class="pub-venue">Theory &amp; Research in Education</span>
+      </div></li>
+      <li><div class="pub-row">
+        <span class="pub-year">2023</span>
+        <span class="pub-title">Review of <i>Philosophy with Children and Teacher Education</i>, ed. Arie Kizel
+        <span class="pub-links"><a href="https://journal.viterbo.edu/index.php/atpp/article/view/1239" target="_blank" rel="noopener">Free at journal</a></span></span>
+        <span class="pub-venue">Analytic Teaching &amp; Philosophical Praxis</span>
+      </div></li>
+      <li><div class="pub-row">
+        <span class="pub-year">2022</span>
+        <span class="pub-title">Review of <i>Gareth B. Matthews, The Child’s Philosopher</i>, ed. Maughn Rollins Gregory and Megan Jane Laverty
+        <span class="pub-links"><a href="https://doi.org/10.46707/jps.9ii.158" target="_blank" rel="noopener">Free at journal</a></span></span>
+        <span class="pub-venue">J. Philosophy in Schools</span>
+      </div></li>
     </ul>
     <a class="btn" href="cv.pdf" target="_blank" rel="noopener">Curriculum Vitae</a>
   </div>
@@ -283,7 +340,7 @@
   <div style="max-width:52em; position:relative; z-index:1;">
     <p class="lede">My goal as a teacher is located where teaching is most difficult: having students reason for themselves about genuinely contestable, and often socially controversial, questions.</p>
     <p class="dim">When my goal is for students to understand a concept or a reading, I use active learning techniques that help them achieve understanding rather than simply telling them the answer. When it is time to explore a genuinely contestable question, I facilitate an inquiry dialogue, helping students search for answers by pushing them to reason better with arguments, examples, and evidence. Much of my work is deciding which type of dialogue a moment calls for. At the University of Wisconsin–Madison and The Ohio State University, I have taught courses on civil discourse, computing ethics, environmental ethics, business ethics, pandemic ethics, the ethics of revolution and resistance, and the theory and practice of teaching philosophy. My courses address questions that many students are afraid to discuss: free expression, abortion, animal ethics, protest and political violence, the distribution of environmental burdens.</p>
-    <p class="dim">Since 2023 I have facilitated more than ninety dialogue facilitation and pedagogy workshops, reaching over 2,000 recorded participants across Ohio State's departments, scholars programs, residence halls, and medical units, as well as outside organizations and institutions including the National League of Cities, the American Association of University Women, and Yale University. I also coach Ohio State's ethics bowl team.</p>
+    <p class="dim">Since 2023 I have facilitated more than ninety dialogue facilitation and pedagogy workshops, reaching more than 2,800 recorded participants across Ohio State's departments, scholars programs, residence halls, and medical units, as well as outside organizations and institutions including the National League of Cities, the American Association of University Women, and Yale University. I also coach Ohio State's ethics bowl team.</p>
   </div>
 </section>
 
