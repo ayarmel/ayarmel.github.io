@@ -148,6 +148,9 @@
 
   .photo-frame img { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: cover; background: #161616; }
 
+  .video iframe { width: 100%; aspect-ratio: 16 / 9; display: block; border: 0; background: #161616; }
+  .video figcaption { margin-top: 0.8rem; font-size: 0.9rem; color: var(--dim); }
+
   .services { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; margin-top: 2.4rem; max-width: 64em; }
   .services h3 { font-family: var(--sans); font-weight: 600; font-size: 1.05rem; margin-bottom: 0.5rem; line-height: 1.3; }
   .services p { font-size: 0.95rem; color: var(--dim); }
@@ -181,6 +184,7 @@
     .hero-photo { max-width: 520px; }
     .grid { grid-template-columns: 1fr; gap: 3rem; }
     .services { grid-template-columns: 1fr; gap: 2rem; }
+    .video { order: -1; }
     .menu-toggle { display: block; }
     .nav-links {
       display: none; position: absolute; top: 100%; left: 0; right: 0;
@@ -550,13 +554,19 @@
   <div class="sec-head">
     <h2>Music</h2>
   </div>
-  <div style="max-width:52em; position:relative; z-index:1;">
+  <div class="grid">
+  <div>
     <p class="lede">I am a violinist with an active and eclectic career that spans styles, roles, and genres.</p>
     <p class="dim">I studied with Zvi Zeitlin at the Eastman School of Music. I have performed with orchestras including the Madison Symphony Orchestra, the Louisiana Philharmonic Orchestra, Camerata Chicago, Orchestra Iowa, the Newark-Granville Symphony Orchestra, and the New World Symphony, with festival appearances at the Lucerne Festival Academy, the Music Academy of the West, the Bowdoin International Music Festival, and InterHarmony. New music has been a constant thread: I have played with the Columbus Ohio Discovery Ensemble, Contrary Motion, Sound Out Loud, and the OSSIA New Music Group.</p>
     <p class="dim">My current projects are Duo 161, a classical chamber duo with cellist Rosa Balderrama, and Liminal Aberration, a jazz fusion duo. Past projects include The Critique of Pure Rhythm and the Burning City Orchestra, and I have also toured with the Irish Tenors and recorded with the Irish traditional band Dannsair on <em>Mists of Ennistymon</em>.</p>
     <p class="dim">The electronics interest me as much as the instruments. I design and build guitar pedals, and taught a pedal-building workshop for Ohio State undergraduates; I also restore vintage audio equipment for a dedicated listening room.</p>
     <p class="dim">I am a registered Suzuki teacher and have taught at community music schools, public schools, and summer camps. My musical and philosophical lives meet in research on inquiry-based music teaching and learning, which I presented at the College Music Society's 2026 national conference.</p>
     <a class="btn" href="#contact">Performances &amp; Lessons</a>
+  </div>
+  <figure class="video">
+    <iframe src="https://www.youtube-nocookie.com/embed/8fE9FQLETe8" title="Duo 161 performing La Libertad se Levantó Llorando by Andrea Casarrubios" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <figcaption>Duo 161: <em>La Libertad se Levantó Llorando</em>, by Andrea Casarrubios</figcaption>
+  </figure>
   </div>
 </section>
 
